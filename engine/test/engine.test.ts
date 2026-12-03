@@ -121,20 +121,23 @@ test('сундук: открыть, обменять, вещь возвраща�
   const ev = play(TO_CHEST);
   let s = derive(ev, c);
   assert.equal(s.chains.offer.chest, 'ready');
-  ev.push({ t: 'chest_opened', chain: 'offer', item: 'w2' });
+  const tier = c.zone.chains.find(ch => ch.id === 'offer')!.chest!;
+  const pick = c.pool.find(p => p.tier === tier)!;
+  ev.push({ t: 'chest_opened', chain: 'offer', item: pick.id });
   s = derive(ev, c);
-  assert.equal(s.pool.length, 2);
-  const gold = swapValue(c.pool.find(p => p.id === 'w2')!, c.rules);
+  assert.equal(s.pool.length, c.pool.length - 1);
+  const gold = swapValue(pick, c.rules);
   ev.push({ t: 'chest_swapped', chain: 'offer', gold });
   s = derive(ev, c);
-  assert.equal(s.pool.length, 3);
+  assert.equal(s.pool.length, c.pool.length);
   assert.equal(s.chains.offer.chest, 'swapped');
 });
 
 test('намерение: вещь из сундука и суммы считает движок, а не клиент', () => {
   const ev = play(TO_CHEST);
   let s = derive(ev, c);
-  const big = s.pool.filter(p => p.tier === 'big').map(p => p.id);
+  const tier = c.zone.chains.find(ch => ch.id === 'offer')!.chest!;
+  const big = s.pool.filter(p => p.tier === tier).map(p => p.id);
   const first = resolveIntent({ t: 'chest_opened', chain: 'offer' }, s, c, () => 0);
   const last = resolveIntent({ t: 'chest_opened', chain: 'offer' }, s, c, () => 0.999);
   assert.deepEqual([first.event, last.event], [{ t: 'chest_opened', chain: 'offer', item: big[0] }, { t: 'chest_opened', chain: 'offer', item: big.at(-1) }]);

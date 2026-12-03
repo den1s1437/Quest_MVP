@@ -47,21 +47,34 @@
   "slots": 2,
   "estimate_rule": "Часы задачи фиксируются в репо до того, как квест взят. После взятия оценка не меняется",
   "rate_kzt_per_gold": {
-    "value": 170,
-    "placeholder": true
+    "value": 80
   },
   "tiers": {
+    "small": {
+      "title": "Малый",
+      "range": "10–25 тыс. ₸",
+      "min_pool": 3
+    },
     "big": {
       "title": "Большой",
-      "range": "60–130 тыс. ₸",
+      "range": "40–70 тыс. ₸",
       "min_pool": 3
     },
     "legendary": {
       "title": "Легендарный",
-      "range": "180–300 тыс. ₸",
+      "range": "100–150 тыс. ₸",
       "min_pool": 3
     }
   },
-  "swap_share": 1.0,
-  "swap_share_note": "Доля цены вещи при обмене сундука на золото. 1 — полная цена; решить, сколько оставить"
+  "swap_share": 0.3,
+  "swap_share_note": "Вещь из сундука меняется на золото по 30% цены: сундук — про вещь, а не про деньги (решение Дениса 03.12.2026)",
+  "budget": {
+    "treasury_kzt_month": 15000,
+    "treasury_cap_kzt": 30000,
+    "chest_fund_kzt_month": 35000,
+    "revenue_share_first": 0.3,
+    "revenue_share_next": 0.1,
+    "revenue_share_from_zone": "zone-3",
+    "note": "Решение Дениса 03.12.2026. Пока справочно: движок эти числа не использует"
+  }
 }
