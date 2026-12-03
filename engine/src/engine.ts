@@ -21,11 +21,13 @@ export interface Rules {
 }
 export interface Task { id: string; text: string; kind: KindId; hours: number; optional?: boolean; done?: boolean }
 export interface Point { x: number; y: number }
+// Метка квеста на карте: подпись по умолчанию под меткой, label: 'top' — над ней. Только оформление.
+export interface MapPoint extends Point { label?: 'top' | 'bottom' }
 export interface Quest {
   id: string; title: string; brief: string; type: 'main' | 'side' | 'prep';
   status?: 'done' | 'prog' | 'open' | 'locked';
   deps: string[]; min_level?: number; chain?: string; deadline?: string;
-  story?: string; win: string; tasks: Task[]; map?: Point;
+  story?: string; win: string; tasks: Task[]; map?: MapPoint;
 }
 export interface Chain { id: string; title: string; quests: string[]; chest?: string }
 export interface Zone {
