@@ -48,17 +48,17 @@ test('запросы в обход интерфейса получают 400 и 
   assert.equal(s.rows.length, n + 1);
 });
 
-test('вся глава через API: 1120 XP, ур. 5, 185 золота; вещь и суммы считает сервер', async () => {
+test('вся глава через API: 1090 XP, ур. 5, 175 золота; вещь и суммы считает сервер', async () => {
   const s = memory();
   const post = async (body: object) => { const r = await applyIntent(s, c, seed, body, () => 0.5); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body as Exclude<typeof r.body, { error: string }>; };
   let last = (await loadState(s, c, seed));
-  for (const id of ['1.9', 'Ф.2', '1.10', '1.11', 'П.3', '1.3', '1.12', '1.13', '1.4', '1.14', '1.15', '1.8', 'Ф.1']) {
+  for (const id of ['1.9', '1.10', '1.11', 'П.3', '1.3', '1.12', '1.13', '1.4', '1.14', '1.15', '1.8']) {
     const q = c.zone.quests.find(x => x.id === id)!;
     if (last.state.status[id] === 'open') last = await post({ t: 'quest_taken', q: id });
     for (const t of q.tasks) if (!last.state.qs[id].tasks[t.id]) last = await post({ t: 'task_set', q: id, task: t.id, v: true });
     last = await post({ t: 'quest_submitted', q: id, note: 'сделано' });
   }
-  assert.deepEqual([last.state.hero.xp, last.state.hero.level, last.state.gold, last.state.bossOpen], [1120, 5, 185, true]);
+  assert.deepEqual([last.state.hero.xp, last.state.hero.level, last.state.gold, last.state.bossOpen], [1090, 5, 175, true]);
   last = await post({ t: 'chest_opened', chain: 'offer', item: 'выбираю сам' });
   const item = last.state.chains.offer.rec!.item;
   assert.ok(c.pool.some(p => p.id === item && p.tier === c.zone.chains.find(ch => ch.id === 'offer')!.chest));

@@ -24,7 +24,9 @@ test('награда считается из вида и часов задач',
   assert.deepEqual([questValue(Q('П.3'), c.rules).xp, questValue(Q('П.3'), c.rules).gold], [140, 10]);
   assert.deepEqual([questValue(Q('1.15'), c.rules).xp, questValue(Q('1.15'), c.rules).trial], [300, true], 'бой — 300 XP за час');
   assert.equal(questValue(Q('1.8'), c.rules).xp, 0);
-  assert.equal(questValue(Q('Ф.1'), c.rules).hours, 1.25, 'необязательная задача не входит в расчёт');
+  const opt = structuredClone(Q('П.3'));
+  opt.tasks.push({ id: 'П.3-opt', text: 'по желанию', kind: 'work', hours: 5, optional: true });
+  assert.equal(questValue(opt, c.rules).hours, questValue(Q('П.3'), c.rules).hours, 'необязательная задача не входит в расчёт');
 });
 
 test('кривая уровней', () => {
@@ -196,8 +198,8 @@ test('симуляция совпадает с прохождением', () => 
 
 test('испытание: с ур. 4 одна теория не поднимает уровень', () => {
   const t: Content = structuredClone(c);
-  for (const id of ['1.9', '1.13', 'Ф.1']) t.zone.quests.find(q => q.id === id)!.tasks = [{ id: id + '-a', text: 'читать', kind: 'study', hours: 6 }];
-  const theory = ['1.1', '1.2', '1.10', 'П.3', '1.9', '1.13', 'Ф.1'];
+  for (const id of ['1.9', '1.13', 'Ф.3']) t.zone.quests.find(q => q.id === id)!.tasks = [{ id: id + '-a', text: 'читать', kind: 'study', hours: 6 }];
+  const theory = ['1.1', '1.2', '1.10', 'П.3', '1.9', '1.13', 'Ф.3'];
   const s = derive(play(theory), t);
   assert.ok(s.hero.xp >= 1000, 'опыта хватает на ур. 5');
   assert.equal(s.hero.level, 4);
