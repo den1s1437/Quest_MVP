@@ -34,7 +34,7 @@ test('запросы в обход интерфейса получают 400 и 
   const n = s.rows.length;
   const bad = [
     [{ t: 'quest_submitted', q: '1.10', note: 'готово' }, 'Сначала отметь все задачи'],
-    [{ t: 'shop_bought', item: 's1', gold: 0 }, 'Не хватает золота'],
+    [{ t: 'shop_bought', item: [...c.shop].sort((a, b) => b.gold - a.gold)[0].id, gold: 0 }, 'Не хватает золота'],
     [{ t: 'chest_opened', chain: 'offer', item: 'w1' }, 'Сундук не готов'],
     [{ t: 'task_set', q: '1.10', task: '1.9-a', v: true }, 'Нет такой задачи'],
     [{ t: 'task_set', q: '1.9', task: '1.9-a', v: true }, 'Задачи отмечаются только у квеста в работе'],
@@ -61,7 +61,7 @@ test('вся глава через API: 1120 XP, ур. 5, 185 золота; ве
   assert.deepEqual([last.state.hero.xp, last.state.hero.level, last.state.gold, last.state.bossOpen], [1120, 5, 185, true]);
   last = await post({ t: 'chest_opened', chain: 'offer', item: 'выбираю сам' });
   const item = last.state.chains.offer.rec!.item;
-  assert.ok(c.pool.some(p => p.id === item && p.tier === 'big'));
+  assert.ok(c.pool.some(p => p.id === item && p.tier === c.zone.chains.find(ch => ch.id === 'offer')!.chest));
   last = await post({ t: 'chest_swapped', chain: 'offer', gold: 1_000_000 });
   assert.equal(last.state.swapGold, swapValue(c.pool.find(p => p.id === item)!, c.rules));
   assert.deepEqual(s.rows.at(-1)!.payload, { chain: 'offer', gold: last.state.swapGold });
