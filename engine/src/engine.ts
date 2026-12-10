@@ -34,8 +34,11 @@ export interface Zone {
   id: string; title: string; goal: string; min_level: number;
   boss: { title: string; keys: string[] };
   chains: Chain[]; quests: Quest[];
-  map?: { size: { w: number; h: number }; chest: Record<string, Point>; boss: Point; regions?: (Point & { name: string })[] };
+  map?: { size: { w: number; h: number }; chest: Record<string, Point>; boss: Point; regions?: (Point & { name: string })[]; trail?: Trail };
 }
+// Карта-тропа: остановки по порядку (id квеста, 'chest:<id цепочки>', 'boss'), флажки полос у остановок и стоянки сбоку.
+// Только оформление. Квест, которого нет ни на тропе, ни на стоянках, сайт ставит сам — после его зависимостей.
+export interface Trail { stops: string[]; side?: string[]; flags?: Record<string, string> }
 export interface PoolItem { id: string; tier: string; title: string; price: number; added?: string; confirmed?: string; placeholder?: boolean }
 export interface ShopItem { id: string; title: string; gold: number; placeholder?: boolean }
 export interface Content { rules: Rules; zone: Zone; pool: PoolItem[]; shop: ShopItem[] }
@@ -332,8 +335,21 @@ export function validate(c: Content, taken: TakenSnapshot[] = []): Issue[] {
     const v = questValue(q, rules);
     if (v.xp === 0 && q.type === 'main') warn(q.id, 'основной квест без опыта: только оформление');
     if (q.type === 'prep' && !q.tasks.some(t => t.kind !== 'study')) err(q.id, 'квест подготовки без применения: нужна задача тренировки или работы');
-    if (zone.map && !q.map) warn(q.id, 'нет координат на карте');
+    if (zone.map && !zone.map.trail && !q.map) warn(q.id, 'нет координат на карте');
     if (q.deadline && q.deadline === nextZone(zone.id) && !zone.boss.keys.includes(q.id)) warn(q.id, `срок «до ${q.deadline}», но квест не ключ босса`);
+  }
+  // тропа на карте
+  const trail = zone.map?.trail;
+  if (trail) {
+    const ids = new Set(zone.quests.map(q => q.id)), chains = new Set(zone.chains.map(ch => ch.id)), seen = new Set<string>();
+    for (const id of [...trail.stops, ...(trail.side ?? [])]) {
+      if (seen.has(id)) err('тропа', `${id} стоит на тропе дважды`);
+      seen.add(id);
+      const ok = id === 'boss' || (id.startsWith('chest:') ? chains.has(id.slice(6)) : ids.has(id));
+      if (!ok) err('тропа', `неизвестная остановка «${id}»`);
+    }
+    for (const id of Object.keys(trail.flags ?? {})) if (!trail.stops.includes(id)) err('тропа', `флажок у ${id}, но такой остановки на тропе нет`);
+    for (const q of zone.quests) if (!seen.has(q.id)) warn(q.id, 'не расставлен на тропе: встанет сам после своих зависимостей');
   }
   // циклы
   const byId: Record<string, Quest> = Object.fromEntries(zone.quests.map(q => [q.id, q]));

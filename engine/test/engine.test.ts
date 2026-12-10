@@ -54,6 +54,22 @@ test('проверка ловит битый контент', () => {
   assert.match(msgs, /id задачи 1.12-a повторяется/);
 });
 
+test('тропа на карте: все квесты расставлены, битые остановки ловятся', () => {
+  assert.ok(c.zone.map?.trail, 'у главы 1 есть тропа');
+  assert.deepEqual(validate(c).filter(i => /тропе/.test(i.msg)), [], 'в главе 1 каждый квест на тропе или на стоянке');
+  const t: Content = structuredClone(c);
+  const tr = t.zone.map!.trail!;
+  tr.stops = tr.stops.filter(id => id !== '1.13');
+  tr.stops.push('НЕТ', '1.4', 'chest:нет');
+  tr.flags = { ...tr.flags, 'Ф.9': 'Пусто' };
+  const all = validate(t), errs = all.filter(i => i.level === 'error').map(i => i.msg).join('\n');
+  assert.match(errs, /неизвестная остановка «НЕТ»/);
+  assert.match(errs, /неизвестная остановка «chest:нет»/);
+  assert.match(errs, /1.4 стоит на тропе дважды/);
+  assert.match(errs, /флажок у Ф.9/);
+  assert.ok(all.some(i => i.level === 'warn' && i.where === '1.13' && /не расставлен на тропе/.test(i.msg)));
+});
+
 test('недостижимый допуск попадает в ошибки', () => {
   const hard: Content = structuredClone(c);
   hard.zone.quests.find(q => q.id === '1.15')!.min_level = 9;
