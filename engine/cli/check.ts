@@ -8,7 +8,7 @@ import { loadContent, ROOT } from '../node/load.ts';
 const zoneId = process.argv[2] || 'zone-1';
 const c = loadContent(zoneId);
 const issues = validate(c);
-const short: Record<string, string> = { study: 'И', practice: 'Т', battle: 'Б', work: 'Р' };
+const short: Record<string, string> = { study: 'И', practice: 'Т', battle: 'Б', work: 'Р', build: 'С' };
 const rows = c.zone.quests.map(q => {
   const v = questValue(q, c.rules);
   return { id: q.id, title: q.title, tasks: q.tasks.map(t => short[t.kind] + String(t.hours).replace('.', ',') + (t.optional ? '*' : '')).join(' '), hours: v.hours, xp: v.xp, gold: v.gold, trial: v.trial, min_level: q.min_level || 1 };
