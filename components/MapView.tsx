@@ -11,8 +11,10 @@ import { Banners } from './Banners';
 import { useGame } from './GameProvider';
 
 // Контрольная точка дороги: на одной полосе — лёгкий изгиб, между полосами — колено (сначала по вертикали, потом к цели).
+// Дорога вверх через две полосы идёт наоборот — сначала вбок, потом вверх: так она проходит между подписями средней полосы, а не сквозь них.
 const ctrl = (a: Point, b: Point): Point => {
   const dx = b.x - a.x, dy = b.y - a.y;
+  if (dy < -250 && Math.abs(dx) > 40) return { x: b.x, y: a.y };
   if (Math.abs(dy) > 40 && Math.abs(dx) > 40) return { x: a.x, y: b.y };
   return { x: (a.x + b.x) / 2 - dy * 0.06, y: (a.y + b.y) / 2 + dx * 0.06 };
 };
@@ -41,25 +43,25 @@ function useFit(w: number) {
   return [ref, k] as const;
 }
 
-// Береговая линия острова зоны I и рельеф — оформление, не данные. Берег нарисован под 940 по ширине и растянут под карту.
-const LAND = 'M809 370C807 395 802 417 800 443C799 468 812 501 800 523C788 545 747 555 726 574C705 593 698 622 675 636C653 651 619 657 591 662C563 667 532 661 505 666C477 671 452 690 425 690C398 690 373 669 346 665C318 661 283 672 257 665C231 658 212 636 189 621C167 605 145 591 123 574C102 557 78 540 61 519C43 498 17 474 16 449C14 424 43 395 51 370C60 345 61 324 65 300C70 277 71 252 79 229C86 205 94 177 111 158C128 138 158 126 182 111C206 97 231 87 255 71C280 55 301 19 329 15C358 10 393 42 425 43C457 44 491 14 519 20C547 25 570 58 592 75C615 93 635 109 654 126C673 144 689 162 706 180C723 198 738 216 756 235C774 254 806 272 814 295C823 317 811 345 809 370Z';
+// Береговая линия острова зоны I и рельеф — оформление, не данные. Остров занимает почти весь блок карты (1130×760),
+// чтобы тёмного моря по краям было мало, а меткам хватало места.
+const LAND = 'M1053 380C1053 423 1051 479 1051 509C1051 539 1050 545 1053 562C1055 579 1066 597 1068 611C1070 626 1071 640 1064 650C1057 659 1039 663 1027 668C1014 674 1001 678 989 683C977 689 969 697 955 701C941 706 924 708 906 711C889 714 871 717 849 720C827 724 821 731 774 731C726 732 632 729 565 724C498 719 417 707 373 702C330 697 325 695 303 694C281 692 261 694 243 692C225 691 211 687 195 685C180 682 163 681 148 678C133 675 115 674 105 667C95 660 92 649 88 638C85 627 87 614 82 602C76 591 64 583 56 570C47 556 37 553 32 521C28 490 30 427 31 380C31 333 30 271 34 239C37 207 40 201 50 188C59 175 78 170 90 162C102 154 115 149 122 140C129 132 127 119 132 110C137 101 143 92 153 86C163 79 178 77 192 72C205 68 217 62 233 58C250 54 267 52 290 50C312 49 324 53 370 52C416 50 497 46 565 41C633 36 728 25 777 23C827 20 839 21 863 24C886 27 900 34 916 39C932 45 947 49 958 56C970 62 977 71 984 80C991 89 992 101 1000 109C1007 117 1020 121 1030 128C1040 136 1055 141 1059 153C1064 164 1060 180 1058 196C1057 213 1051 221 1050 251C1049 282 1053 337 1053 380Z';
 // Горы стоят у перевала: выше и ниже прохода.
-const PEAKS: [number, number, number][] = [[878, 262, 30], [918, 292, 22], [842, 286, 20], [856, 232, 18], [872, 456, 30], [846, 484, 20], [880, 500, 18]];
-const TREES: [number, number][] = [[238, 610], [256, 624], [274, 610], [292, 626], [690, 560], [708, 574], [726, 560], [744, 576], [716, 600], [762, 560], [150, 600], [168, 612], [590, 92], [608, 104], [626, 92]];
-const HILLS: [number, number][] = [[470, 262], [600, 450], [330, 470], [470, 450]];
+const PEAKS: [number, number, number][] = [[992, 222, 28], [1034, 244, 20], [954, 250, 18], [1018, 612, 30], [1058, 596, 20], [978, 636, 18]];
+const TREES: [number, number][] = [[700, 630], [718, 644], [736, 630], [754, 646], [726, 666], [772, 632], [250, 560], [268, 572], [286, 560], [680, 96], [698, 108], [716, 96], [860, 120], [878, 132]];
+const HILLS: [number, number][] = [[655, 395], [520, 560], [820, 250], [365, 205]];
 // Лагерь — всё, что левее реки: история до игры, дороги между пройденными там не рисуем.
 const CAMP_EDGE = 200;
-const RIVER = 'M214 96 C204 160 222 220 204 280 C188 336 214 392 198 452 C186 504 204 560 190 622';
+const RIVER = 'M212 56 C200 130 222 200 204 270 C188 340 216 410 200 480 C186 550 206 620 192 700';
 
 function Terrain({ W }: { W: number }) {
-  const sx = `scale(${W / 940} 1)`;
-  const land = (p: React.SVGProps<SVGPathElement>) => <path d={LAND} transform={sx} vectorEffect="non-scaling-stroke" {...p} />;
+  const land = (p: React.SVGProps<SVGPathElement>) => <path d={LAND} {...p} />;
   return (
     <>
       <defs>
         <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves={2} seed={3} /><feColorMatrix values="0 0 0 0 .35  0 0 0 0 .24  0 0 0 0 .12  0 0 0 .55 0" /></filter>
         <radialGradient id="landshade" cx="50%" cy="48%" r="60%"><stop offset="60%" stopColor="#E9D7AE" /><stop offset="100%" stopColor="#CDB284" /></radialGradient>
-        <clipPath id="landclip"><path d={LAND} transform={sx} /></clipPath>
+        <clipPath id="landclip"><path d={LAND} /></clipPath>
       </defs>
       {/* море: рябь вдоль берега */}
       <g fill="none" stroke="#6E5A3C">
@@ -78,7 +80,7 @@ function Terrain({ W }: { W: number }) {
         <g>{TREES.map(([x, y], n) => <g key={n}><path d={`M${x} ${y + 9}V${y + 3}`} stroke="#6E5532" strokeWidth={1.2} /><circle cx={x} cy={y} r={6} fill="#8C9A62" stroke="#5E6B3C" strokeWidth={1} /></g>)}</g>
       </g>
       <g>{PEAKS.map(([x, y, s], n) => <g key={n}><path d={`M${x - s * .8} ${y + s * .55} L${x} ${y - s * .55} L${x + s * .8} ${y + s * .55}Z`} fill="#CDB68A" stroke="#5A4128" strokeWidth={1.4} strokeLinejoin="round" /><path d={`M${x} ${y - s * .55} L${x + s * .25} ${y + s * .55} L${x + s * .8} ${y + s * .55}Z`} fill="#A88C60" opacity=".7" /><path d={`M${x - s * .22} ${y - s * .25} L${x} ${y - s * .55} L${x + s * .2} ${y - s * .28}`} fill="none" stroke="#F4EAD4" strokeWidth={1.6} /></g>)}</g>
-      <g transform={`translate(${W - 62} 630)`} opacity=".75"><circle r="34" fill="none" stroke="#6E5A3C" /><circle r="26" fill="none" stroke="#6E5A3C" strokeDasharray="2 4" /><polygon points="0,-40 6,-6 0,0 -6,-6" fill="#B4523E" /><polygon points="0,40 6,6 0,0 -6,6" fill="#8A6A3C" /><polygon points="-40,0 -6,-6 0,0 -6,6" fill="#8A6A3C" /><polygon points="40,0 6,-6 0,0 6,6" fill="#8A6A3C" /><text y="-46" textAnchor="middle" fontSize="12" fill="#B4523E" fontFamily="var(--f-display)">С</text></g>
+      <g transform={`translate(${W - 84} 112)`} opacity=".7"><circle r="34" fill="none" stroke="#6E5A3C" /><circle r="26" fill="none" stroke="#6E5A3C" strokeDasharray="2 4" /><polygon points="0,-40 6,-6 0,0 -6,-6" fill="#B4523E" /><polygon points="0,40 6,6 0,0 -6,6" fill="#8A6A3C" /><polygon points="-40,0 -6,-6 0,0 -6,6" fill="#8A6A3C" /><polygon points="40,0 6,-6 0,0 6,6" fill="#8A6A3C" /><text y="-46" textAnchor="middle" fontSize="12" fill="#B4523E" fontFamily="var(--f-display)">С</text></g>
     </>
   );
 }
@@ -181,20 +183,20 @@ export function MapView() {
             <path d={curve(pos(ch.quests.at(-1)!)!, CP)} fill="none" stroke="var(--route)" strokeWidth={2.6} strokeDasharray="7 6" strokeLinecap="round" />
             {(M.regions ?? []).map(r => <text key={r.name} x={r.x} y={r.y} textAnchor="middle" className="region">{r.name.toUpperCase()}</text>)}
           </svg>
-          <div className="legend cartouche"><span><i className="lg open" />можно взять</span><span><i className="lg prog" />цель, в работе</span><span><i className="lg locked" />под печатью</span><span><i className="lg done" />пройдено</span><span><i className="lg route" />путь к сундуку</span><em>Наведи на метку — подсветятся её дороги</em></div>
           {QUESTS.map(q => <Marker key={q.id} q={q} onHover={setHover} />)}
           <button type="button" className={'chestmk' + (cs.chest === 'ready' ? ' ready' : '')} style={{ left: CP.x, top: CP.y }} aria-label={`Сундук цепочки ${ch.title}`} onClick={() => open({ chest: ch.id })}><span className="box" style={{ display: 'block' }} /></button>
           <span className="mlabel" style={{ left: CP.x, top: CP.y + 26 }}>{tierOf(ch).title} сундук{cs.chest !== 'locked' && <small>{chestLbl}</small>}</span>
           <button type="button" className={'bossmk' + (D.bossOpen ? ' open' : '')} style={{ left: B.x, top: B.y }} aria-label="Страж перевала" onClick={() => open({ boss: '1' })}>
             <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke={D.bossOpen ? '#B9D6A4' : '#E9A08E'} strokeWidth={2} aria-hidden="true"><path d={D.bossOpen ? 'M6 12l4 4 8-9' : 'M7 7l10 10M17 7L7 17'} /></svg>
           </button>
-          <div className="bosstext" style={{ left: B.x + 32, top: B.y - 34 }}>
+          <div className="bosstext up" style={{ left: B.x, top: B.y - 34 }}>
             <span className="eyebrow" style={{ color: '#F0A28C' }}>Перевал</span>
             <span style={{ fontSize: 12.5, color: '#F1E2C0' }}>ключи {got} из {D.bossKeys.length}</span>
             <span className="bkeys">{D.bossKeys.map(k => <span key={k.id} className={'bkey' + (k.ok ? ' ok' : '')} title={QBY[k.id].title}>{k.ok ? '✓ ' : ''}{k.id}</span>)}</span>
             <span className="fogzone"><span className="arrow">→</span> <b>{ZONE2.title}</b> глава 2 · с ур. {ZONE2.min_level}{D.hero.level >= ZONE2.min_level ? ' ✓' : ''}</span>
           </div>
         </div></div>
+        <div className="legend map-legend"><span><i className="lg open" />можно взять</span><span><i className="lg prog" />цель, в работе</span><span><i className="lg locked" />под печатью</span><span><i className="lg done" />пройдено</span><span><i className="lg route" />путь к сундуку</span><em>Наведи на метку — подсветятся её дороги</em></div>
       </div>
       <aside className="side">
         <div className="side-card"><h3>Журнал зоны</h3>
