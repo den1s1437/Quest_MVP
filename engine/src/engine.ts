@@ -5,7 +5,7 @@
 
 // ---------- типы контента
 
-export type KindId = 'study' | 'practice' | 'battle' | 'work';
+export type KindId = 'study' | 'practice' | 'battle' | 'work' | 'build';
 export interface Kind { label: string; xp_per_hour: number; gold_per_hour: number; proof: 'none' | 'note' | 'link'; hint: string }
 export interface Tier { title: string; range: string; min_pool: number }
 export interface Rules {

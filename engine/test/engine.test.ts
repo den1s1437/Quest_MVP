@@ -17,8 +17,8 @@ const play = (ids: string[], base: GameEvent[] = []): GameEvent[] => {
   }
   return ev;
 };
-// Путь до сундука «Что продаю»: Хормози → мечта клиента → пилот.
-const TO_CHEST = ['1.1', '1.2', '1.10', '1.11', 'П.3', '1.3', '1.12'];
+// Путь до сундука «Что продаю»: Хормози → мечта клиента → карта решений → пилот.
+const TO_CHEST = ['1.1', '1.2', '1.10', '1.11', 'П.3', '1.3', '1.16', '1.12'];
 
 test('награда считается из вида и часов задач', () => {
   assert.deepEqual([questValue(Q('П.3'), c.rules).xp, questValue(Q('П.3'), c.rules).gold], [140, 10]);
@@ -27,6 +27,9 @@ test('награда считается из вида и часов задач',
   const opt = structuredClone(Q('П.3'));
   opt.tasks.push({ id: 'П.3-opt', text: 'по желанию', kind: 'work', hours: 5, optional: true });
   assert.equal(questValue(opt, c.rules).hours, questValue(Q('П.3'), c.rules).hours, 'необязательная задача не входит в расчёт');
+  const b = structuredClone(Q('1.8'));
+  b.tasks = [{ id: 'b-1', text: 'стройка', kind: 'build', hours: 4 }];
+  assert.deepEqual([questValue(b, c.rules).xp, questValue(b, c.rules).gold], [0, 20], 'стройка: без опыта, золото вдвое меньше работы');
 });
 
 test('кривая уровней', () => {
