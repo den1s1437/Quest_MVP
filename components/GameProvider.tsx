@@ -7,7 +7,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { derive, resolveIntent, type GameEvent, type Intent, type State } from '@/engine/src/engine';
 import { C } from '@/lib/content';
 
-export interface Modal { q: string | null; chest: string | null; boss: boolean; submit: boolean }
+export interface Modal { q: string | null; chest: string | null; boss: boolean; submit: boolean; deck: boolean; card: string | null }
 interface Game {
   D: State;
   events: GameEvent[];
@@ -102,7 +102,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }, 600);
   }, [failed]);
 
-  const modal: Modal = { q: sp.get('q'), chest: sp.get('chest'), boss: sp.has('boss'), submit: sp.has('submit') };
+  const modal: Modal = { q: sp.get('q'), chest: sp.get('chest'), boss: sp.has('boss'), submit: sp.has('submit'), deck: sp.has('deck'), card: sp.get('card') };
   const open = useCallback((params: Record<string, string>) => router.push(`${path}?${new URLSearchParams(params)}`, { scroll: false }), [router, path]);
   const close = useCallback(() => router.push(path, { scroll: false }), [router, path]);
 

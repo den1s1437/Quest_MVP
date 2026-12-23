@@ -13,6 +13,7 @@ export function loadContent(zone = 'zone-1'): Content {
     zone: J(`content/zones/${zone}.json`),
     pool: J('content/rewards/pool.json').items,
     shop: J('content/rewards/shop.json').items,
+    deck: J('content/deck.json').cards,
   };
 }
 export const loadJson = J;
