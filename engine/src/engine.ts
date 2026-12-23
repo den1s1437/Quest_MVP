@@ -18,7 +18,13 @@ export interface Rules {
   rate_kzt_per_gold: { value: number; placeholder?: boolean };
   swap_share?: number;
   tiers: Record<string, Tier>;
+  tz_offset_hours?: number;          // часовой пояс игрока: по нему считаются дни серии и срок ориентира
+  week_bonus_gold?: number;          // бонус за ориентир недели, сданный в срок
+  deck?: DeckRules;
 }
+// Колода «Нет сил»: маленькие шаги на день без мотивации. Серия дней подряд даёт сундук, не чаще раза в cooldown.
+export interface DeckRules { xp: number; gold: number; draw: number; streak_days: number; chest_tier: string; chest_cooldown_days: number }
+export interface Card { id: string; text: string; minutes: number; retired?: boolean }
 export interface Task { id: string; text: string; kind: KindId; hours: number; optional?: boolean; done?: boolean }
 export interface Point { x: number; y: number }
 // Метка квеста на карте: подпись по умолчанию под меткой, label: 'top' — над ней. Только оформление.
@@ -28,6 +34,8 @@ export interface Quest {
   status?: 'done' | 'prog' | 'open' | 'locked';
   deps: string[]; min_level?: number; chain?: string; deadline?: string;
   story?: string; win: string; tasks: Task[]; map?: MapPoint;
+  retro?: boolean;   // трофей: работа уже сделана, сдаётся сразу без журнала, задачи отмечены
+  until?: string;    // ориентир недели: сдан до конца этого дня (YYYY-MM-DD, по поясу игрока) → бонус золота
 }
 export interface Chain { id: string; title: string; quests: string[]; chest?: string }
 export interface Zone {
@@ -38,7 +46,7 @@ export interface Zone {
 }
 export interface PoolItem { id: string; tier: string; title: string; price: number; added?: string; confirmed?: string; placeholder?: boolean }
 export interface ShopItem { id: string; title: string; gold: number; placeholder?: boolean }
-export interface Content { rules: Rules; zone: Zone; pool: PoolItem[]; shop: ShopItem[] }
+export interface Content { rules: Rules; zone: Zone; pool: PoolItem[]; shop: ShopItem[]; deck?: Card[] }
 
 // ---------- события (единственное, что хранит база)
 
@@ -52,6 +60,14 @@ export type GameEvent =
   | { t: 'chest_received'; chain: string; photo?: string; at?: string }
   | { t: 'chest_swapped'; chain: string; gold: number; at?: string }
   | { t: 'shop_bought'; item: string; gold: number; at?: string };
+
+// Карточка колоды хранится как quest_submitted с q = 'card:<id>': таблица events принимает только известные типы,
+// поэтому для колоды базу менять не нужно. Движок распознаёт такие события по префиксу.
+export const CARD = 'card:';
+export const isCard = (q: string): boolean => q.startsWith(CARD);
+// День по поясу игрока (номер суток с 1970). Дата YYYY-MM-DD — тот же день целиком.
+export const localDay = (at: string, rules: Rules): number => Math.floor((Date.parse(at) + (rules.tz_offset_hours ?? 0) * 3600e3) / 864e5);
+export const dayOf = (date: string): number => Math.floor(Date.parse(date + 'T00:00:00Z') / 864e5);
 
 // ---------- расчёт награды квеста
 
@@ -100,7 +116,15 @@ export type QuestStatus = 'done' | 'prog' | 'ready' | 'open' | 'locked';
 export interface QuestState { taken: boolean; done: boolean; tasks: Record<string, boolean>; note: string; links: string; at: string | null }
 export const doneCount = (s: QuestState): number => Object.values(s.tasks).filter(Boolean).length;
 export interface ChestRecord { item: string; at?: string; state: 'opened' | 'received' | 'swapped'; photo?: string; gold?: number }
-export interface ChainState { done: number; total: number; complete: boolean; chest: 'locked' | 'ready' | 'empty_pool' | 'opened' | 'received' | 'swapped'; rec: ChestRecord | null }
+export interface ChainState { title: string; tier: string | null; streak: boolean; done: number; total: number; complete: boolean; chest: 'locked' | 'ready' | 'empty_pool' | 'opened' | 'received' | 'swapped'; rec: ChestRecord | null }
+export interface DeckState {
+  done: Record<string, { note: string; at: string | null }>;
+  available: string[];                       // карточки, которые можно взять
+  run: number;                               // дней подряд в текущей серии
+  lastDay: number | null;
+  cooldownUntil: number | null;              // до какого дня серия не даёт сундук
+  chests: string[];                          // id сундуков серии: streak-1, streak-2…
+}
 export interface State {
   qs: Record<string, QuestState>;
   status: Record<string, QuestStatus>;
@@ -110,7 +134,8 @@ export interface State {
   chains: Record<string, ChainState>;
   pool: PoolItem[]; shop: { item: string; gold: number; at?: string }[];
   archive: { q: string; note: string; links?: string; at?: string }[];
-  gold: number; earned: number; spent: number; swapGold: number;
+  gold: number; earned: number; spent: number; swapGold: number; bonusGold: number;
+  deck: DeckState;
   tasksDone: number; battles: number; received: number;
   bossKeys: { id: string; ok: boolean }[]; bossOpen: boolean;
 }
@@ -121,8 +146,12 @@ export function derive(events: GameEvent[], c: Content): State {
   const qs: Record<string, QuestState> = {};
   for (const q of zone.quests) {
     values[q.id] = questValue(q, rules);
-    qs[q.id] = { taken: false, done: false, tasks: Object.fromEntries(q.tasks.map(t => [t.id, false])), note: '', links: '', at: null };
+    qs[q.id] = { taken: false, done: false, tasks: Object.fromEntries(q.tasks.map(t => [t.id, !!q.retro])), note: '', links: '', at: null };
   }
+  const dr = rules.deck, cards = c.deck ?? [];
+  const cardBy: Record<string, Card> = Object.fromEntries(cards.map(k => [k.id, k]));
+  for (const k of cards) values[CARD + k.id] = { xp: dr?.xp ?? 0, gold: dr?.gold ?? 0, hours: Math.round(k.minutes / 60 * 100) / 100, trial: false, parts: [] };
+  const deck: DeckState = { done: {}, available: [], run: 0, lastDay: null, cooldownUntil: null, chests: [] };
   let seq: string[] = [];
   const chests: Record<string, ChestRecord> = {};
   const shop: State['shop'] = [];
@@ -130,6 +159,23 @@ export function derive(events: GameEvent[], c: Content): State {
   let swapGold = 0;
   const chainIds = new Set(zone.chains.map(ch => ch.id));
   for (const e of events) {
+    if (e.t === 'quest_submitted' && isCard(e.q)) {
+      const id = e.q.slice(CARD.length);
+      if (!cardBy[id] || deck.done[id] || !dr) continue;
+      deck.done[id] = { note: e.note || '', at: e.at || null };
+      seq.push(e.q);
+      if (!e.at) continue;
+      const d = localDay(e.at, rules);
+      if (deck.lastDay === d) continue;
+      deck.run = deck.lastDay !== null && d === deck.lastDay + 1 ? deck.run + 1 : 1;
+      deck.lastDay = d;
+      if (deck.run >= dr.streak_days && (deck.cooldownUntil === null || d >= deck.cooldownUntil)) {
+        const sid = 'streak-' + (deck.chests.length + 1);
+        deck.chests.push(sid); chainIds.add(sid);
+        deck.cooldownUntil = d + dr.chest_cooldown_days; deck.run = 0;
+      }
+      continue;
+    }
     // Журнал только дописывается, а контент меняется: события по квесту или цепочке, которых больше нет в главе, пропускаем.
     if ('q' in e && !qs[e.q]) continue;
     if ('chain' in e && (!chainIds.has(e.chain) || (e.t !== 'chest_opened' && !chests[e.chain]))) continue;
@@ -153,6 +199,7 @@ export function derive(events: GameEvent[], c: Content): State {
   for (const q of zone.quests) {
     const s = qs[q.id];
     if (s.done) { status[q.id] = 'done'; continue; }
+    if (q.retro) { status[q.id] = 'ready'; continue; }
     if (s.taken) { status[q.id] = q.tasks.every(t => t.optional || s.tasks[t.id]) ? 'ready' : 'prog'; continue; }
     const missing = q.deps.filter(d => !qs[d].done);
     const lvlOk = hero.level >= (q.min_level || 1);
@@ -170,19 +217,27 @@ export function derive(events: GameEvent[], c: Content): State {
     let cs: ChainState['chest'] = 'locked';
     if (chests[ch.id]) cs = chests[ch.id].state;
     else if (complete && ch.chest) cs = pool.filter(p => p.tier === ch.chest).length >= (rules.tiers[ch.chest]?.min_pool ?? 3) ? 'ready' : 'empty_pool';
-    chains[ch.id] = { done, total: ch.quests.length, complete, chest: cs, rec: chests[ch.id] || null };
+    chains[ch.id] = { title: ch.title, tier: ch.chest ?? null, streak: false, done, total: ch.quests.length, complete, chest: cs, rec: chests[ch.id] || null };
   }
+  deck.chests.forEach((sid, n) => {
+    const tier = dr!.chest_tier;
+    const cs: ChainState['chest'] = chests[sid] ? chests[sid].state : pool.filter(p => p.tier === tier).length >= (rules.tiers[tier]?.min_pool ?? 3) ? 'ready' : 'empty_pool';
+    chains[sid] = { title: `Серия «Нет сил» ${n + 1}`, tier, streak: true, done: dr!.streak_days, total: dr!.streak_days, complete: true, chest: cs, rec: chests[sid] || null };
+  });
+  deck.available = cards.filter(k => !k.retired && !deck.done[k.id]).map(k => k.id);
+  let bonusGold = 0;
+  for (const q of zone.quests) if (q.until && qs[q.id].done && qs[q.id].at && localDay(qs[q.id].at!, rules) <= dayOf(q.until)) bonusGold += rules.week_bonus_gold ?? 0;
   const byId: Record<string, Quest> = Object.fromEntries(zone.quests.map(q => [q.id, q]));
-  const earned = seq.reduce((a, id) => a + values[id].gold, 0) + chainGold;
+  const earned = seq.reduce((a, id) => a + values[id].gold, 0) + chainGold + bonusGold;
   const spent = shop.reduce((a, s) => a + s.gold, 0);
   const bossKeys = zone.boss.keys.map(k => ({ id: k, ok: qs[k].done }));
   return {
     qs, status, reasons, values, hero, seq,
-    prog: zone.quests.filter(q => status[q.id] === 'prog' || status[q.id] === 'ready').map(q => q.id),
+    prog: zone.quests.filter(q => !q.retro && (status[q.id] === 'prog' || status[q.id] === 'ready')).map(q => q.id),
     chains, pool, shop, archive,
-    gold: earned + swapGold - spent, earned, spent, swapGold,
-    tasksDone: zone.quests.reduce((a, q) => a + doneCount(qs[q.id]), 0),
-    battles: seq.reduce((a, id) => a + byId[id].tasks.filter(t => t.kind === 'battle' && !t.optional).length, 0),
+    gold: earned + swapGold - spent, earned, spent, swapGold, bonusGold, deck,
+    tasksDone: zone.quests.reduce((a, q) => a + (q.retro && !qs[q.id].done ? 0 : doneCount(qs[q.id])), 0),
+    battles: seq.reduce((a, id) => a + (byId[id]?.tasks.filter(t => t.kind === 'battle' && !t.optional).length ?? 0), 0),
     received: Object.values(chests).filter(r => r.state === 'received').length + shop.length,
     bossKeys, bossOpen: bossKeys.every(k => k.ok),
   };
@@ -202,7 +257,14 @@ export function upgradeEvents(events: unknown[], c: Content): GameEvent[] {
 // ---------- разрешённые действия (бэкенд проверяет их перед записью события)
 
 export function canApply(e: GameEvent, s: State, c: Content): string | null {
+  if (e.t === 'quest_submitted' && isCard(e.q)) {
+    const id = e.q.slice(CARD.length), k = c.deck?.find(x => x.id === id);
+    return !k || !c.rules.deck ? 'Нет такой карточки' : s.deck.done[id] ? 'Эта карточка уже сделана' : k.retired ? 'Карточка ушла из колоды' : null;
+  }
   const st = 'q' in e ? s.status[e.q] : undefined;
+  const retro = 'q' in e && c.zone.quests.some(q => q.id === e.q && q.retro);
+  if (retro && (e.t === 'quest_taken' || e.t === 'quest_dropped' || e.t === 'task_set')) return 'Трофей сдаётся сразу, без журнала';
+  if (retro && e.t === 'quest_reopened') return st !== 'done' ? 'Квест не сдан' : null;
   switch (e.t) {
     case 'quest_taken': return st !== 'open' ? 'Квест не доступен' : s.prog.length >= c.rules.slots ? 'Оба слота заняты' : null;
     case 'quest_dropped': return st === 'prog' || st === 'ready' ? null : 'Квест не в работе';
@@ -222,7 +284,8 @@ export type Intent =
   | Exclude<GameEvent, { t: 'chest_opened' | 'chest_swapped' | 'shop_bought' }>
   | { t: 'chest_opened'; chain: string }
   | { t: 'chest_swapped'; chain: string }
-  | { t: 'shop_bought'; item: string };
+  | { t: 'shop_bought'; item: string }
+  | { t: 'card_done'; card: string; note?: string };
 
 // Разбор тела запроса: только известные поля нужного типа. Суммы, вещь и дату клиент прислать не может.
 const INTENT_FIELDS: Record<Intent['t'], [string, 'string' | 'boolean', boolean][]> = {
@@ -232,6 +295,7 @@ const INTENT_FIELDS: Record<Intent['t'], [string, 'string' | 'boolean', boolean]
   chest_opened: [['chain', 'string', true]], chest_swapped: [['chain', 'string', true]],
   chest_received: [['chain', 'string', true], ['photo', 'string', false]],
   shop_bought: [['item', 'string', true]],
+  card_done: [['card', 'string', true], ['note', 'string', false]],
 };
 export function parseIntent(body: unknown): Intent | string {
   if (!body || typeof body !== 'object') return 'Нужен JSON с полем t';
@@ -252,14 +316,16 @@ export function resolveIntent(i: Intent, s: State, c: Content, rnd: () => number
   const fail = (error: string) => ({ event: null, error });
   let e: GameEvent;
   if (i.t === 'chest_opened') {
-    const ch = c.zone.chains.find(x => x.id === i.chain);
-    const opts = ch ? s.pool.filter(p => p.tier === ch.chest) : [];
+    const tier = s.chains[i.chain]?.tier;
+    const opts = tier ? s.pool.filter(p => p.tier === tier) : [];
     if (s.chains[i.chain]?.chest !== 'ready' || !opts.length) return fail('Сундук не готов');
     e = { t: 'chest_opened', chain: i.chain, item: opts[Math.min(opts.length - 1, Math.floor(rnd() * opts.length))].id };
   } else if (i.t === 'chest_swapped') {
     const rec = s.chains[i.chain]?.rec, item = rec ? c.pool.find(p => p.id === rec.item) : undefined;
     if (!item || s.chains[i.chain].chest !== 'opened') return fail('Сундук не открыт');
     e = { t: 'chest_swapped', chain: i.chain, gold: swapValue(item, c.rules) };
+  } else if (i.t === 'card_done') {
+    e = { t: 'quest_submitted', q: CARD + i.card, note: i.note?.trim() || '' };
   } else if (i.t === 'shop_bought') {
     const it = c.shop.find(x => x.id === i.item);
     if (!it) return fail('Нет такого товара');
@@ -279,6 +345,7 @@ export function simulate(c: Content, order?: string[]): { steps: SimStep[]; stuc
   const events: GameEvent[] = [];
   const add = (id: string) => {
     const q = c.zone.quests.find(x => x.id === id)!;
+    if (q.retro) { events.push({ t: 'quest_submitted', q: id, note: 'симуляция' }); return; }
     events.push({ t: 'quest_taken', q: id });
     q.tasks.forEach(t => events.push({ t: 'task_set', q: id, task: t.id, v: true }));
     events.push({ t: 'quest_submitted', q: id, note: 'симуляция' });
@@ -286,11 +353,12 @@ export function simulate(c: Content, order?: string[]): { steps: SimStep[]; stuc
   const steps: SimStep[] = [];
   let s = derive(events, c);
   const pending = new Set(c.zone.quests.map(q => q.id));
+  const can = (id: string) => s.status[id] === 'open' || (s.status[id] === 'ready' && !!c.zone.quests.find(q => q.id === id)?.retro);
   const queue = order ? [...order] : null;
   while (pending.size) {
     let next: string | undefined;
-    if (queue) { next = queue.shift(); if (next && s.status[next] !== 'open') return { steps, stuck: [{ id: next, ...s.reasons[next] }], final: s }; }
-    else next = c.zone.quests.find(q => pending.has(q.id) && s.status[q.id] === 'open')?.id;
+    if (queue) { next = queue.shift(); if (next && !can(next)) return { steps, stuck: [{ id: next, ...s.reasons[next] }], final: s }; }
+    else next = c.zone.quests.find(q => pending.has(q.id) && can(q.id))?.id;
     if (!next) break;
     add(next); pending.delete(next); s = derive(events, c);
     steps.push({ id: next, xp: s.hero.xp, level: s.hero.level, gold: s.gold, blocked: s.hero.blocked });
@@ -330,9 +398,12 @@ export function validate(c: Content, taken: TakenSnapshot[] = []): Issue[] {
       if (t.hours > 6) warn(`${q.id} · задача ${i + 1}`, `${t.hours} ч на одну задачу — лучше разбить`);
     });
     const v = questValue(q, rules);
-    if (v.xp === 0 && q.type === 'main') warn(q.id, 'основной квест без опыта: только оформление');
+    if (v.xp === 0 && q.type === 'main' && !q.until) warn(q.id, 'основной квест без опыта: только оформление');
     if (q.type === 'prep' && !q.tasks.some(t => t.kind !== 'study')) err(q.id, 'квест подготовки без применения: нужна задача тренировки или работы');
-    if (zone.map && !q.map) warn(q.id, 'нет координат на карте');
+    if (zone.map && !q.map && !q.retro && !q.until) warn(q.id, 'нет координат на карте');
+    if (q.retro && (q.deps.length || q.until)) err(q.id, 'трофей без зависимостей и срока: работа уже сделана');
+    if (q.until && !/^\d{4}-\d{2}-\d{2}$/.test(q.until)) err(q.id, `срок ориентира «${q.until}» не в формате ГГГГ-ММ-ДД`);
+    if (q.until && rules.week_bonus_gold === undefined) warn(q.id, 'ориентир недели, но в правилах нет week_bonus_gold');
     if (q.deadline && q.deadline === nextZone(zone.id) && !zone.boss.keys.includes(q.id)) warn(q.id, `срок «до ${q.deadline}», но квест не ключ босса`);
   }
   // циклы
@@ -354,6 +425,19 @@ export function validate(c: Content, taken: TakenSnapshot[] = []): Issue[] {
     }
   }
   for (const k of zone.boss.keys) if (!ids.has(k)) err('босс', `ключ ${k} не найден`);
+  // колода «Нет сил»
+  const cardIds = new Set<string>();
+  for (const k of c.deck ?? []) {
+    if (cardIds.has(k.id)) err(`карточка ${k.id}`, 'id повторяется');
+    cardIds.add(k.id);
+    if (!k.text?.trim()) err(`карточка ${k.id}`, 'нет текста');
+    if (!(k.minutes > 0)) err(`карточка ${k.id}`, 'минуты должны быть больше нуля');
+    if (k.minutes > 45) warn(`карточка ${k.id}`, `${k.minutes} мин — для дня без сил многовато, лучше до 30`);
+  }
+  if (c.deck?.length && !rules.deck) err('колода', 'есть карточки, но нет rules.deck');
+  if (rules.deck && !rules.tiers[rules.deck.chest_tier]) err('колода', `тир сундука серии «${rules.deck.chest_tier}» не описан в rules.tiers`);
+  const live = (c.deck ?? []).filter(k => !k.retired).length;
+  if (rules.deck && c.deck && live < rules.deck.draw) warn('колода', `в колоде ${live} карточек, а тянем ${rules.deck.draw}`);
   // часы фиксируются до взятия: сравниваем со снимком на момент взятия
   for (const snap of taken) {
     const q = byId[snap.q]; if (!q) continue;

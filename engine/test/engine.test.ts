@@ -196,7 +196,7 @@ for (const f of readdirSync(dir).filter(f => f.endsWith('.json')).sort()) {
 test('симуляция совпадает с прохождением', () => {
   const sim = simulate(c);
   assert.equal(sim.stuck.length, 0);
-  assert.equal(sim.final.hero.level, 5);
+  assert.equal(sim.final.hero.level, 6);
 });
 
 test('испытание: с ур. 4 одна теория не поднимает уровень', () => {

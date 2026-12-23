@@ -1,6 +1,6 @@
 'use client';
 // Кнопки экранов → намерения для движка и тексты тостов, как в прототипе.
-import { C, QBY, QUESTS, ZONE } from '@/lib/content';
+import { C, QBY, QUESTS, RULES, ZONE } from '@/lib/content';
 import { fmt } from '@/lib/ui';
 import { useGame } from './GameProvider';
 
@@ -27,9 +27,20 @@ export function useActions() {
       const opened = QUESTS.filter(x => before.status[x.id] === 'locked' && after.status[x.id] === 'open').map(x => '«' + x.title + '»');
       if (opened.length) msg.push('печать снята: ' + opened.join(', '));
       for (const c of ZONE.chains) if (!before.chains[c.id].complete && after.chains[c.id].complete) msg.push('сундук готов');
+      if (after.bonusGold > before.bonusGold) msg.push(`ориентир в срок: +${after.bonusGold - before.bonusGold} зол.`);
       if (!before.bossOpen && after.bossOpen) msg.push('страж пропускает');
       close(); toast(msg.join(' · '));
       return true;
+    },
+    cardDone(id: string, note: string) {
+      const r = act({ t: 'card_done', card: id, note });
+      if (!r) return;
+      const { before, after } = r, dr = RULES.deck!;
+      const msg = [`Шаг сделан · +${dr.xp} XP · +${dr.gold} зол.`];
+      if (after.hero.level > before.hero.level) msg.push(`уровень ${after.hero.level}!`);
+      if (after.deck.chests.length > before.deck.chests.length) msg.push(`${dr.streak_days} дня подряд — сундук готов`);
+      else if (after.deck.run > before.deck.run && after.deck.run > 1) msg.push(`серия ${after.deck.run} из ${dr.streak_days}`);
+      close(); toast(msg.join(' · '));
     },
     roll(chain: string) { act({ t: 'chest_opened', chain }); },
     receive(chain: string, photo: string) {

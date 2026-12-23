@@ -7,6 +7,11 @@ export const TYPE: Record<Quest['type'], [string, string]> = { main: ['ОСНО�
 export const STL = { done: 'сдан', prog: 'в работе', ready: 'можно сдать', open: 'доступен', locked: 'под печатью' } as const;
 export const fmt = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 export const deadlineText = (q: Quest) => (q.deadline ? 'до главы ' + q.deadline.split('-')[1] : '');
+// Плашка над квестом: трофей и ориентир недели перекрывают тип.
+export const ribbonOf = (q: Quest): [string, string] => (q.retro ? ['ТРОФЕЙ', 'r-retro'] : q.until ? ['ОРИЕНТИР', 'r-goal'] : TYPE[q.type]);
+export const untilText = (q: Quest) => (q.until ? q.until.slice(8, 10) + '.' + q.until.slice(5, 7) : '');
+export const goalText = (q: Quest) => `Ориентир недели · до ${untilText(q)} · +${RULES.week_bonus_gold ?? 0} зол. в срок`;
+export const minutesText = (m: number) => m + ' мин'
 export const tierOf = (ch: Chain) => RULES.tiers[ch.chest!];
 export const pct = (v: number) => Math.min(100, v * 100) + '%';
 
